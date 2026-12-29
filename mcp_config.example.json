@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "github-oauth": {
-      "command": "C:\\path\\to\\antigravity-local-github-agent\\target\\release\\antigravity-gh-agent.exe",
+      "command": "C:\\path\\to\\repo-gate-mcp\\target\\release\\repo-gate-mcp.exe",
       "args": ["mcp"],
       "env": {
         "ALLOWED_REPOS": "your-github-username/*",

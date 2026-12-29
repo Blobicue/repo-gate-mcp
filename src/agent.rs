@@ -88,7 +88,7 @@ pub fn run_chat<G: GhApi>(cfg: &ChatConfig, policy: &Policy, api: &G) -> Result<
     }
 
     println!(
-        "antigravity-gh-agent (Rust, 0 crates) ready [{:?} / {}]. Type 'exit' to quit.",
+        "repo-gate-mcp ready [{:?} / {}]. Type 'exit' to quit.",
         cfg.backend, cfg.model
     );
     let mut history = Vec::new();
@@ -307,7 +307,7 @@ fn http_post_local_json(url: &str, body: &Json) -> Result<Json, String> {
 }
 
 // =============================================================================
-// Backend 2: Gemini API via System curl (key passed via stdin config, zero CLI leaks)
+// Backend 2: Gemini API via System curl (the key is passed on stdin, never on the command line)
 // =============================================================================
 fn resolve_system_curl() -> PathBuf {
     #[cfg(windows)]
@@ -456,7 +456,7 @@ fn https_post_gemini(url: &str, api_key: &str, body: &Json) -> Result<Json, Stri
     }
     let curl = resolve_system_curl();
     // The key goes to curl over stdin (-K -), never argv; the body goes in a private temp file.
-    let (tmp_path, mut tmp_file) = create_private_temp_file("ag-gemini-body")
+    let (tmp_path, mut tmp_file) = create_private_temp_file("repo-gate-gemini")
         .map_err(|e| format!("Failed staging request body: {}", e))?;
     let _guard = TempFileGuard(tmp_path.clone());
     tmp_file

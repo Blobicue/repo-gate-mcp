@@ -26,7 +26,7 @@ impl Policy {
         read_only: bool,
     ) -> Result<Self, String> {
         let explicit = policy_file_override.map(PathBuf::from).or_else(|| {
-            env::var("GITHUB_MCP_POLICY_FILE")
+            env::var("REPO_GATE_POLICY_FILE")
                 .ok()
                 .filter(|s| !s.trim().is_empty())
                 .map(PathBuf::from)
@@ -106,7 +106,7 @@ impl Policy {
             protected_branches = vec!["main".to_string(), "master".to_string()];
         }
 
-        let raw_audit = env::var("GITHUB_MCP_AUDIT_LOG")
+        let raw_audit = env::var("REPO_GATE_AUDIT_LOG")
             .ok()
             .or_else(|| {
                 file_json
@@ -115,7 +115,7 @@ impl Policy {
                     .and_then(|v| v.as_str())
                     .map(|s| s.to_string())
             })
-            .unwrap_or_else(|| "~/.antigravity-github-agent/audit.jsonl".to_string());
+            .unwrap_or_else(|| "~/.repo-gate-mcp/audit.jsonl".to_string());
 
         let audit_log_path = if raw_audit.trim().is_empty() {
             None
@@ -405,7 +405,7 @@ mod tests {
     #[test]
     fn temp_files_are_private_and_removed() {
         use std::os::unix::fs::PermissionsExt;
-        let (path, file) = create_private_temp_file("ag-test").unwrap();
+        let (path, file) = create_private_temp_file("repo-gate-test").unwrap();
         let guard = TempFileGuard(path.clone());
         assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
         drop(guard);

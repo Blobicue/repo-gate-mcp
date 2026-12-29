@@ -1,4 +1,4 @@
-//! Zero-dependency pure-Rust Antigravity GitHub OAuth & Self-Hosted Forgejo MCP Server + Local Agent CLI.
+//! Command-line entry point: argument parsing, provider selection and the self-test.
 
 mod agent;
 mod base64;
@@ -49,13 +49,13 @@ impl GhApi for GitProvider {
 
 fn print_usage() {
     eprintln!(
-        "antigravity-gh-agent v{} (pure Rust, 0 external crates, 0 Python)\n\n\
+        "repo-gate-mcp v{}: limited access to your GitHub or Forgejo repositories for coding agents\n\n\
          USAGE:\n\
-           antigravity-gh-agent mcp [--provider github|forgejo] [--forgejo-url URL] [--forgejo-token-file PATH] [--read-only] [--allowed-repos PAT] [--policy-file PATH]\n\
-           antigravity-gh-agent chat [--provider github|forgejo] [--forgejo-url URL] [--backend gemini|local-openai] [--model NAME] [--base-url URL] [--read-only] [PROMPT]\n\
-           antigravity-gh-agent mcp-config [--client NAME] [--provider github|forgejo] [--forgejo-url URL] [--read-only]\n\
-           antigravity-gh-agent auth-status [--provider github|forgejo] [--forgejo-url URL] [--allowed-repos PAT]\n\
-           antigravity-gh-agent selftest\n\n\
+           repo-gate-mcp mcp [--provider github|forgejo] [--forgejo-url URL] [--forgejo-token-file PATH] [--read-only] [--allowed-repos PAT] [--policy-file PATH]\n\
+           repo-gate-mcp chat [--provider github|forgejo] [--forgejo-url URL] [--backend gemini|local-openai] [--model NAME] [--base-url URL] [--read-only] [PROMPT]\n\
+           repo-gate-mcp mcp-config [--client NAME] [--provider github|forgejo] [--forgejo-url URL] [--read-only]\n\
+           repo-gate-mcp auth-status [--provider github|forgejo] [--forgejo-url URL] [--allowed-repos PAT]\n\
+           repo-gate-mcp selftest\n\n\
          FORGEJO MODE (ZERO GITHUB):\n\
            Set FORGEJO_URL=http://127.0.0.1:3000 (or https://git.yourdomain.com) and FORGEJO_TOKEN (or --forgejo-token-file).\n\n\
          MCP CLIENTS (--client):\n\
@@ -312,7 +312,7 @@ fn main() {
             let exe = env::current_exe()
                 .ok()
                 .map(|p| p.display().to_string())
-                .unwrap_or_else(|| "antigravity-gh-agent".to_string());
+                .unwrap_or_else(|| "repo-gate-mcp".to_string());
             let use_forgejo = provider_flag.as_deref() == Some("forgejo")
                 || forgejo_url_flag.is_some()
                 || env::var("FORGEJO_URL")

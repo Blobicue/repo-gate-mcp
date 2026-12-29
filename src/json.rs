@@ -1,4 +1,4 @@
-//! Zero-dependency RFC 8259 JSON parser and compact/pretty serializer.
+//! RFC 8259 JSON parser and compact/pretty serializer.
 
 use std::collections::BTreeMap;
 

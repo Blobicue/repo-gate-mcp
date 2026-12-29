@@ -1,4 +1,4 @@
-//! Zero-PAT GitHub client backed by the local `gh` CLI OAuth session (`gh auth login`).
+//! GitHub client backed by the local `gh` CLI OAuth session (`gh auth login`).
 
 use crate::base64;
 use crate::json::{self, Json};

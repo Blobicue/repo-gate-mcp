@@ -40,7 +40,7 @@ jobs:
 
       - name: Repeat the self-test
         shell: bash
-        run: for i in $(seq 50); do ./target/release/antigravity-gh-agent selftest >/dev/null; done
+        run: for i in $(seq 50); do ./target/release/repo-gate-mcp selftest >/dev/null; done
 
       - name: Read this repository through the real GitHub CLI
         shell: bash
@@ -50,7 +50,19 @@ jobs:
           ACCESS_LEVEL: read
         run: |
           request='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"github_read_file","arguments":{"owner":"'"${GITHUB_REPOSITORY%/*}"'","repo":"'"${GITHUB_REPOSITORY#*/}"'","path":"Cargo.toml"}}}'
-          reply="$(printf '%s\n' "$request" | ./target/release/antigravity-gh-agent mcp)"
+          reply="$(printf '%s\n' "$request" | ./target/release/repo-gate-mcp mcp)"
           printf '%s\n' "$reply"
           grep -q '"isError":false' <<<"$reply"
-          grep -q 'antigravity-gh-agent' <<<"$reply"
+          grep -q 'repo-gate-mcp' <<<"$reply"
+
+  oldest-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test with the oldest supported Rust
+        run: |
+          rustup toolchain install 1.79.0 --profile minimal
+          cargo +1.79.0 test --locked

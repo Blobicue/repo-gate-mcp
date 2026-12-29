@@ -1,8 +1,8 @@
-//! Zero-crate Forgejo REST API v1 client implementing `GhApi`.
+//! Forgejo REST API v1 client implementing `GhApi`.
 //!
 //! Security invariants:
 //! - Allows `http://` ONLY for exact loopback (`127.0.0.1`, `localhost`, `[::1]`) using pure
-//!   `std::net::TcpStream` (0 external crates, 0 subprocesses).
+//!   `std::net::TcpStream` (no subprocess).
 //! - Rejects non-loopback plaintext `http://` and URL userinfo (`@`) fail-closed.
 //! - Uses OS `curl` (`%SystemRoot%\System32\curl.exe` on Windows, `/usr/bin/curl` on Unix)
 //!   with `--proto =https --proto-redir =https --config -` for `https://` URLs so the Forgejo
@@ -537,7 +537,7 @@ fn https_curl_request(
     let mut tmp_body: Option<TempFileGuard> = None;
     if let Some(b) = body {
         cfg.push_str("header = \"Content-Type: application/json\"\n");
-        let (p, mut f) = create_private_temp_file("ag-fj-body")
+        let (p, mut f) = create_private_temp_file("repo-gate-forgejo")
             .map_err(|e| ToolError::err(format!("temp body file error: {}", e)))?;
         tmp_body = Some(TempFileGuard(p));
         f.write_all(b.to_compact_string().as_bytes())

@@ -1,8 +1,8 @@
-# 1-command local PC bootstrap (Windows PowerShell - 100% Pure Rust, 0 Python, 0 crates):
+# Local setup for Windows PowerShell:
 #   1. Builds the native binary with `cargo build --release` (Rust is required)
 #   2. Runs `selftest` (5/5 including Forgejo loopback mock) and initializes policy.json
 #   3. In Forgejo mode (-Forgejo or FORGEJO_URL set), verifies local Forgejo without GitHub CLI.
-#      In GitHub mode (default), ensures `gh` CLI is signed in via browser OAuth (zero manual PATs).
+#      In GitHub mode (default), ensures `gh` CLI is signed in through the browser.
 param(
   [switch]$Forgejo
 )
@@ -32,7 +32,7 @@ function Find-Cargo {
 
 $useForgejo = $Forgejo.IsPresent -or (-not [string]::IsNullOrWhiteSpace($env:FORGEJO_URL)) -or (-not [string]::IsNullOrWhiteSpace($env:FORGEJO_TOKEN))
 
-$binPath = ".\target\release\antigravity-gh-agent.exe"
+$binPath = ".\target\release\repo-gate-mcp.exe"
 $cargoExe = Find-Cargo
 
 if ($cargoExe) {

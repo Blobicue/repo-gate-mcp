@@ -17,7 +17,7 @@ if [ -n "${FORGEJO_URL:-}${FORGEJO_TOKEN:-}${FORGEJO_TOKEN_FILE:-}" ]; then
 fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
-bin=./target/release/antigravity-gh-agent
+bin=./target/release/repo-gate-mcp
 
 command -v cargo >/dev/null 2>&1 || { echo "Rust (cargo) is not installed. Install it from https://rustup.rs/" >&2; exit 1; }
 

@@ -1,14 +1,37 @@
-# antigravity-gh-agent
+# repo-gate-mcp
 
-A local MCP server and small terminal agent that gives coding agents such as Claude Code, Codex, GitHub Copilot, Antigravity and OpenCode limited access to your GitHub or self-hosted Forgejo repositories. It is one Rust binary with no external crates.
+Let coding agents work on your GitHub or Forgejo repositories, within limits you set.
 
-This is an independent project. It is not affiliated with or endorsed by Google or GitHub.
+repo-gate-mcp is a local MCP server that sits between your agent and your code host. You choose which repositories the agent can see and whether it can write. It can never commit straight to a protected branch, so changes arrive as pull requests for you to review.
 
-## What it does
+It works with Claude Code, Codex, GitHub Copilot, Antigravity, OpenCode and [other clients](#connect-your-client). It is one Rust program with no external crates.
 
-- **GitHub:** uses your existing `gh auth login` session, so you don't create a token by hand. This program never reads or stores the token.
-- **Forgejo:** uses a token you supply. Plain `http://` is accepted only for loopback addresses; anything else must be `https://`.
-- **Tools:** list repositories, list and read files, search, list pull requests, create a branch, write a file, open a pull request. On Forgejo, search matches file paths only, not file contents.
+## Example
+
+You ask your agent: *"Fix the typo in the README of me/website."*
+
+1. The agent reads `README.md`. This is allowed, because `me/website` is on your list.
+2. It tries to commit the fix to `main`, and is refused:
+
+   ```text
+   Direct commits to protected branch 'main' are blocked. Create a feature branch and open a PR.
+   ```
+
+3. It creates a branch, commits there and opens a pull request.
+4. You review it and decide whether to merge. The agent has no merge tool.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A["Your coding agent"] -->|MCP, local| B["repo-gate-mcp<br/>checks policy.json"]
+  B -->|"gh (your sign-in)"| C["GitHub"]
+  B -->|"API token"| D["Forgejo"]
+  B --> E["Audit log"]
+```
+
+- **GitHub:** requests go through the `gh` program you are already signed in to. repo-gate-mcp never reads or stores that token.
+- **Forgejo:** you supply a token. Plain `http://` is accepted only for your own computer; anything else must be `https://`.
 
 ## Limits it enforces
 
@@ -16,29 +39,52 @@ This is an independent project. It is not affiliated with or endorsed by Google 
 - **Read-only by default:** writes need `"access_level": "write_branch"`. `--read-only` always wins.
 - **Protected branches:** direct commits to `main` and `master` are refused. If your default branch has another name, add it to `protected_branches`.
 - **Invalid settings stop the program:** a mistake in `policy.json` is an error, not a fallback.
-- **Audit log:** tool calls are appended to `~/.antigravity-github-agent/audit.jsonl`.
+- **Audit log:** tool calls are recorded in `~/.repo-gate-mcp/audit.jsonl`.
 
-In `chat` mode every write asks for confirmation. In `mcp` mode it does not: your MCP client is responsible for asking. Each tool is labelled as read-only or writing so the client can tell them apart. These limits apply only to this program, so also turn on branch protection on the server.
+### What it cannot do
 
-With the default Gemini backend, `chat` sends your prompts and whatever the tools read, including private code, to Google's Gemini API. Use `--backend local-openai` to keep them on your machine.
+- **It limits only its own tools.** An agent that can also run shell commands could call `gh` or `git` directly. Restrict those in your agent, and turn on branch protection on the server.
+- **It does not ask before each write in `mcp` mode.** Your MCP client is responsible for that. Every tool is labelled as read-only or writing so the client can tell them apart. The built-in `chat` mode does ask.
+
+## Tools
+
+The names start with `github_` for both GitHub and Forgejo.
+
+| Tool | What it does | Writes |
+|---|---|---|
+| `github_auth_status` | Shows the signed-in account and active limits | |
+| `github_list_repos` | Lists the repositories you allowed | |
+| `github_list_tree` | Lists files in a folder | |
+| `github_read_file` | Reads a text file up to 512 KiB | |
+| `github_search_code` | Searches code (on Forgejo, file paths only) | |
+| `github_list_prs` | Lists pull requests | |
+| `github_create_branch` | Creates a branch that is not protected | Yes |
+| `github_put_file` | Creates or updates one file on a branch that is not protected | Yes |
+| `github_create_pr` | Opens a pull request | Yes |
+
+## Should you use this or GitHub's own server?
+
+[GitHub's official MCP server](https://github.com/github/github-mcp-server) does far more, including issues and Actions, and also has a read-only mode. Choose it if you want broad access to GitHub.
+
+Choose repo-gate-mcp if you want a small set of tools, limits set per repository and branch in one local file, the same setup for Forgejo, or code short enough to read before you trust it.
 
 ## Set up
 
-You need [Rust](https://rustup.rs/), and the [GitHub CLI](https://cli.github.com/) for GitHub. HTTPS Forgejo and Gemini also use the system `curl`.
+You need [Rust](https://rustup.rs/) 1.79 or newer, and the [GitHub CLI](https://cli.github.com/) for GitHub. HTTPS Forgejo and Gemini also use the system `curl`.
 
 Linux (macOS should work too, but is not tested); add `--forgejo` to skip the GitHub sign-in:
 
 ```bash
-git clone https://github.com/Blobicue/antigravity-local-github-agent.git
-cd antigravity-local-github-agent
+git clone https://github.com/Blobicue/repo-gate-mcp.git
+cd repo-gate-mcp
 ./setup-pc.sh
 ```
 
 Windows PowerShell (add `-Forgejo` to skip the GitHub sign-in):
 
 ```powershell
-git clone https://github.com/Blobicue/antigravity-local-github-agent.git
-cd antigravity-local-github-agent
+git clone https://github.com/Blobicue/repo-gate-mcp.git
+cd repo-gate-mcp
 powershell -ExecutionPolicy Bypass -File .\setup-pc.ps1
 ```
 
@@ -52,17 +98,17 @@ Then edit `policy.json`:
 }
 ```
 
-`policy.json` is read from the current folder, or from beside the binary. The environment variables `ALLOWED_REPOS`, `ACCESS_LEVEL` and `PROTECTED_BRANCHES` override it.
+`policy.json` is read from the current folder, or from beside the binary. The environment variables `ALLOWED_REPOS`, `ACCESS_LEVEL` and `PROTECTED_BRANCHES` override it. `REPO_GATE_POLICY_FILE` and `REPO_GATE_AUDIT_LOG` change where the policy and log are kept.
 
 ## Connect your client
 
 Edit `policy.json` first, because its values are copied into the output. Then, from the repository folder, run this with a name from the table:
 
 ```bash
-./target/release/antigravity-gh-agent mcp-config --client claude
+./target/release/repo-gate-mcp mcp-config --client claude
 ```
 
-On Windows use `.\target\release\antigravity-gh-agent.exe`; the printed commands are then for PowerShell. The program tells you what to do with the output: either run it as a command, or merge it into the client's config file.
+On Windows use `.\target\release\repo-gate-mcp.exe`; the printed commands are then for PowerShell. The program tells you what to do with the output: either run it as a command, or merge it into the client's config file.
 
 | Client | `--client` |
 |---|---|
@@ -96,10 +142,10 @@ If you change `policy.json` later, update the client's entry too.
 
 ## Use
 
-On Windows the binary is `.\target\release\antigravity-gh-agent.exe`.
+On Windows the binary is `.\target\release\repo-gate-mcp.exe`.
 
 ```bash
-BIN=./target/release/antigravity-gh-agent
+BIN=./target/release/repo-gate-mcp
 
 $BIN auth-status     # check sign-in and the active policy
 $BIN mcp-config      # print MCP client setup (see above)
@@ -119,6 +165,10 @@ $BIN auth-status --provider forgejo
 $BIN mcp-config --provider forgejo --forgejo-token-file /path/to/token
 ```
 
+### Built-in chat
+
+`chat` is a small terminal agent for trying things out. With the default Gemini backend it sends your prompts and whatever the tools read, including private code, to Google's Gemini API. Use `--backend local-openai` to keep them on your computer.
+
 ## Piping requests from PowerShell
 
 MCP clients handle this for you. If you pipe JSON into `mcp` yourself from Windows PowerShell 5.1, it replaces non-ASCII characters with `?` by default. Run this first:
@@ -131,14 +181,25 @@ $OutputEncoding = New-Object Text.UTF8Encoding $false
 
 - **Linux and Windows:** the build, tests, setup scripts, and real reads and writes on GitHub.
 - **Linux only:** Forgejo 17 over HTTP and HTTPS, and `chat` with a local model through Ollama.
-- **Not tested:** `chat` with a working Gemini API key, and macOS.
+- **Not tested:** opening a pull request on GitHub (it works on Forgejo), `chat` with a working Gemini API key, and macOS.
 
-## Test
+## How the code is organised
 
-```bash
-cargo test --locked
-```
+| File | Purpose |
+|---|---|
+| `src/policy.rs` | Loads `policy.json`; checks repositories, branches and paths; writes the audit log |
+| `src/gh.rs` | The nine tools, and GitHub access through `gh` |
+| `src/forgejo.rs` | Translates the same requests for Forgejo |
+| `src/mcp.rs` | The MCP server and tool descriptions |
+| `src/clients.rs` | Setup output for each client |
+| `src/agent.rs` | The `chat` command |
+| `src/json.rs`, `src/base64.rs` | Small parsers, so no external crates are needed |
+| `src/main.rs` | Command line and self-test |
+
+To report a security problem, see [SECURITY.md](SECURITY.md). To help, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
 Copyright 2026 Blobicue. Licensed under the [Apache License 2.0](LICENSE).
+
+This is an independent project, not affiliated with or endorsed by GitHub, Forgejo, Google or the makers of the clients above.

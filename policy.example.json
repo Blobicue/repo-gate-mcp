@@ -7,5 +7,5 @@
     "main",
     "master"
   ],
-  "audit_log_path": "~/.antigravity-github-agent/audit.jsonl"
+  "audit_log_path": "~/.repo-gate-mcp/audit.jsonl"
 }

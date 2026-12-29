@@ -1,4 +1,4 @@
-//! Zero-dependency stdio MCP JSON-RPC 2.0 server (single-line NDJSON framing).
+//! Stdio MCP JSON-RPC 2.0 server (single-line NDJSON framing).
 
 use crate::gh::{execute_tool, is_write_tool, GhApi};
 use crate::json::{self, Json};
@@ -231,7 +231,7 @@ pub fn handle_rpc<G: GhApi>(req: &Json, policy: &Policy, api: &G) -> Option<Json
                     (
                         "serverInfo",
                         Json::obj([
-                            ("name", Json::Str("antigravity-gh-agent".into())),
+                            ("name", Json::Str("repo-gate-mcp".into())),
                             ("version", Json::Str(env!("CARGO_PKG_VERSION").into())),
                         ]),
                     ),

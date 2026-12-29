@@ -1,13 +1,16 @@
 [package]
-name = "antigravity-gh-agent"
+name = "repo-gate-mcp"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.79"
 authors = ["Blobicue"]
 license = "Apache-2.0"
-repository = "https://github.com/Blobicue/antigravity-local-github-agent"
+repository = "https://github.com/Blobicue/repo-gate-mcp"
 readme = "README.md"
 description = "Local MCP server and terminal agent with policy-limited access to GitHub or self-hosted Forgejo repositories."
-exclude = ["setup-pc.*"]
+keywords = ["mcp", "github", "forgejo", "agent", "security"]
+categories = ["command-line-utilities", "development-tools"]
+exclude = ["setup-pc.*", ".github/"]
 
 [dependencies]
 
