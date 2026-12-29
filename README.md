@@ -201,7 +201,7 @@ $OutputEncoding = New-Object Text.UTF8Encoding $false
 ## What has been tested
 
 - **Linux and Windows:** the build, tests, setup scripts, and real reads and writes on GitHub.
-- **Linux only:** Forgejo 17 over HTTP and HTTPS, and `chat` with a local model through Ollama.
+- **Linux only:** every tool on Forgejo 15 and 17, over HTTP and HTTPS, and `chat` with a local model through Ollama.
 - **Not tested:** opening a pull request on GitHub (it works on Forgejo), `chat` with a working Gemini API key, and macOS.
 
 ## How the code is organised

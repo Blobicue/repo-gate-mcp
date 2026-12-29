@@ -191,6 +191,9 @@ fn encode_repo_path(clean_path: &str) -> String {
         .join("/")
 }
 
+/// 10,000 repositories on GitHub.
+const MAX_REPO_PAGES: usize = 100;
+
 pub fn execute_tool<G: GhApi>(
     tool_name: &str,
     args: &Json,
@@ -233,14 +236,25 @@ pub fn execute_tool<G: GhApi>(
     }
 
     if tool_name == "github_list_repos" {
-        let raw = api.request(
-            "GET",
-            "/user/repos?affiliation=owner,collaborator,organization_member&sort=updated&per_page=100",
-            None,
-        )?;
         let mut filtered = Vec::new();
-        if let Some(items) = raw.as_array() {
-            for r in items {
+        let mut seen = std::collections::BTreeSet::new();
+        // A server may send fewer items per page than asked for, so only a page with nothing new
+        // is the end.
+        for page in 1..=MAX_REPO_PAGES {
+            let raw = api.request(
+                "GET",
+                &format!(
+                    "/user/repos?affiliation=owner,collaborator,organization_member&sort=updated&per_page=100&page={}",
+                    page
+                ),
+                None,
+            )?;
+            let before = seen.len();
+            for r in raw.as_array().unwrap_or(&[]) {
+                let full_name = r.get("full_name").and_then(|v| v.as_str()).unwrap_or("");
+                if !seen.insert(full_name.to_string()) {
+                    continue;
+                }
                 let owner = r
                     .get("owner")
                     .and_then(|o| o.get("login"))
@@ -285,6 +299,9 @@ pub fn execute_tool<G: GhApi>(
                         ),
                     ),
                 ]));
+            }
+            if seen.len() == before {
+                break;
             }
         }
         policy.audit(

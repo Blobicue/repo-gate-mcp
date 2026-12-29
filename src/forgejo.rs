@@ -21,6 +21,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_TREE_PAGES: usize = 200;
 const MAX_TOKEN_FILE_BYTES: u64 = 4096;
 
 #[derive(Debug, Clone)]
@@ -206,9 +207,10 @@ impl GhApi for ForgejoClient {
             return Ok(u);
         }
 
-        // 2. List repos: rewrite GitHub query params to Forgejo `/user/repos?limit=100`
+        // 2. List repos: Forgejo knows only `page` and `limit`, and sends at most 50 by default
         if method == "GET" && endpoint.starts_with("/user/repos") {
-            return self.raw_http("GET", "/user/repos?limit=100", None);
+            let page = endpoint.rsplit_once("&page=").map_or("1", |(_, p)| p);
+            return self.raw_http("GET", &format!("/user/repos?limit=50&page={}", page), None);
         }
 
         // 3. Branch lookup: GET /repos/{o}/{r}/git/ref/heads/{branch} -> /repos/{o}/{r}/branches/{branch}
@@ -299,13 +301,15 @@ impl ForgejoClient {
             ]));
         };
         let tree_ep = format!(
-            "/repos/{}/{}/git/trees/HEAD?recursive=1",
+            "/repos/{}/{}/git/trees/HEAD?recursive=1&per_page=1000",
             crate::gh::url_encode_component(&owner),
             crate::gh::url_encode_component(&repo)
         );
-        let data = self.raw_http("GET", &tree_ep, None)?;
         let mut items = Vec::new();
-        if let Some(entries) = data.get("tree").and_then(|v| v.as_array()) {
+        // Forgejo sends a large tree in pages and marks all but the last as truncated.
+        'pages: for page in 1..=MAX_TREE_PAGES {
+            let data = self.raw_http("GET", &format!("{}&page={}", tree_ep, page), None)?;
+            let entries = data.get("tree").and_then(|v| v.as_array()).unwrap_or(&[]);
             for e in entries {
                 if e.get("type").and_then(|v| v.as_str()) != Some("blob") {
                     continue;
@@ -321,9 +325,13 @@ impl ForgejoClient {
                         ("html_url", e.get("url").cloned().unwrap_or(Json::Null)),
                     ]));
                     if items.len() >= 25 {
-                        break;
+                        break 'pages;
                     }
                 }
+            }
+            let more = data.get("truncated").and_then(|v| v.as_bool()) == Some(true);
+            if !more || entries.is_empty() {
+                break;
             }
         }
         Ok(Json::obj([

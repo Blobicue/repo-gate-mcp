@@ -20,3 +20,5 @@ Please keep to these rules:
 To add an MCP client, add an entry to `CLIENTS` in `src/clients.rs` and a row to the table in the README. Link the client's documentation in your pull request.
 
 Contributions are accepted under the [Apache License 2.0](LICENSE).
+
+Changes to how Forgejo is called also need `tests/forgejo_live.py`, which tries every tool on a real, throwaway Forgejo. Its first lines say how to run it.
