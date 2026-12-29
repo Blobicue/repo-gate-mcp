@@ -407,6 +407,7 @@ mod tests {
             access_level: "read".into(),
             protected_branches: vec![],
             audit_log_path: None,
+            source: None,
         };
         let input = b"\xef\xbb\xbf\xef\xbb\xbf{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n\"\xff\"\n\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}";
         let mut out = Vec::new();

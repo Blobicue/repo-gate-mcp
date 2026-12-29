@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local setup for Linux and macOS: builds the binary, runs the self-test, creates policy.json,
+# Local setup for Linux and macOS: builds the program, runs the self-test, creates a policy,
 # then checks sign-in. Pass --forgejo (or set FORGEJO_URL / FORGEJO_TOKEN / FORGEJO_TOKEN_FILE)
 # to use Forgejo without the GitHub CLI.
 set -euo pipefail
@@ -26,8 +26,7 @@ cargo build --release --locked
 "$bin" selftest
 
 if [ ! -f policy.json ]; then
-  cp policy.example.json policy.json
-  echo "Created policy.json (edit allowed_repos before use)."
+  "$bin" init
 fi
 
 if [ "$use_forgejo" = 1 ]; then

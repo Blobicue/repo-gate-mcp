@@ -55,6 +55,7 @@ fn print_usage() {
            repo-gate-mcp chat [--provider github|forgejo] [--forgejo-url URL] [--backend gemini|local-openai] [--model NAME] [--base-url URL] [--read-only] [PROMPT]\n\
            repo-gate-mcp mcp-config [--client NAME] [--provider github|forgejo] [--forgejo-url URL] [--read-only]\n\
            repo-gate-mcp auth-status [--provider github|forgejo] [--forgejo-url URL] [--allowed-repos PAT]\n\
+           repo-gate-mcp init            create ~/.repo-gate-mcp/policy.json\n\
            repo-gate-mcp selftest\n\n\
          FORGEJO MODE (ZERO GITHUB):\n\
            Set FORGEJO_URL=http://127.0.0.1:3000 (or https://git.yourdomain.com) and FORGEJO_TOKEN (or --forgejo-token-file).\n\n\
@@ -240,6 +241,21 @@ fn main() {
         i += 1;
     }
 
+    if cmd == "init" {
+        match policy::init() {
+            Ok((path, true)) => println!(
+                "Created {} (edit allowed_repos before use).",
+                path.display()
+            ),
+            Ok((path, false)) => println!("{} already exists; nothing changed.", path.display()),
+            Err(e) => {
+                eprintln!("error: {}", e);
+                process::exit(1);
+            }
+        }
+        return;
+    }
+
     if cmd == "selftest" {
         if let Err(e) = run_selftest() {
             eprintln!("SELFTEST FAILED: {}", e);
@@ -262,7 +278,7 @@ fn main() {
     };
     if pol.allowed_repos.is_empty() {
         eprintln!(
-            "warning: no repositories are allowed. Set allowed_repos in policy.json, ALLOWED_REPOS, or --allowed-repos."
+            "warning: no repositories are allowed. Set allowed_repos in policy.json (create one with: repo-gate-mcp init), ALLOWED_REPOS, or --allowed-repos."
         );
     }
 
@@ -299,6 +315,10 @@ fn main() {
             if let Err(e) = api.verify_auth() {
                 eprintln!("{}", e);
                 process::exit(1);
+            }
+            match &pol.source {
+                Some(p) => eprintln!("Policy file: {}", p.display()),
+                None => eprintln!("Policy file: none"),
             }
             match execute_tool("github_auth_status", &Json::obj([]), &pol, &api) {
                 Ok(v) => println!("{}", v.to_pretty_string()),
@@ -447,6 +467,7 @@ fn run_selftest() -> Result<(), String> {
         access_level: "write_branch".into(),
         protected_branches: vec!["main".into(), "master".into()],
         audit_log_path: None,
+        source: None,
     };
     if pol.check_repo_access("other-org", "secret", false).is_ok() {
         return Err("Allowlist failed to block other-org".into());
@@ -575,6 +596,7 @@ mod tests {
             access_level: access_level.into(),
             protected_branches: vec!["main".into(), "master".into()],
             audit_log_path: None,
+            source: None,
         }
     }
 

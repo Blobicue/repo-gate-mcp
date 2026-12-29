@@ -52,8 +52,8 @@ if ($cargoExe) {
 if ($LASTEXITCODE -ne 0) { Write-Error "selftest failed."; exit 1 }
 
 if (-not (Test-Path "policy.json")) {
-  Copy-Item policy.example.json policy.json
-  Write-Host "Created policy.json (edit allowed_repos before use)."
+  & $binPath init
+  if ($LASTEXITCODE -ne 0) { Write-Error "Could not create policy.json."; exit 1 }
 }
 
 if ($useForgejo) {

@@ -72,9 +72,18 @@ Choose repo-gate-mcp if you want a small set of tools, limits set per repository
 
 ### Download
 
-Get the file for Linux or Windows from the [latest release](https://github.com/Blobicue/repo-gate-mcp/releases/latest) and unpack it. `SHA256SUMS` lists the checksums. Copy `policy.example.json` to `policy.json` in the same folder, edit it as shown below, and sign in with `gh auth login` if you use GitHub.
+Get the file for Linux or Windows from the [latest release](https://github.com/Blobicue/repo-gate-mcp/releases/latest) and unpack it. `SHA256SUMS` lists the checksums. Run the program once with `init`, [set your limits](#set-your-limits), and sign in with `gh auth login` if you use GitHub.
 
 The commands in this README use the path of a build from source, `./target/release/repo-gate-mcp`. With a download, use the path of the unpacked program instead. The Windows program is not code-signed, so Windows may show a warning.
+
+### Install with Cargo
+
+```bash
+cargo install repo-gate-mcp --locked
+repo-gate-mcp init
+```
+
+Then use `repo-gate-mcp` wherever this README says `./target/release/repo-gate-mcp`.
 
 ### Build from source
 
@@ -98,7 +107,7 @@ powershell -ExecutionPolicy Bypass -File .\setup-pc.ps1
 
 ### Set your limits
 
-Edit `policy.json`:
+Edit `~/.repo-gate-mcp/policy.json`, which `init` and the setup scripts create:
 
 ```json
 {
@@ -108,7 +117,9 @@ Edit `policy.json`:
 }
 ```
 
-`policy.json` is read from the current folder, or from beside the binary. The environment variables `ALLOWED_REPOS`, `ACCESS_LEVEL` and `PROTECTED_BRANCHES` override it. `REPO_GATE_POLICY_FILE` and `REPO_GATE_AUDIT_LOG` change where the policy and log are kept.
+If that file does not exist, `policy.json` is read from the current folder, or from beside the program. The one in your home folder always comes first, so a file inside a repository cannot loosen your limits. `auth-status` shows which file is in use.
+
+The environment variables `ALLOWED_REPOS`, `ACCESS_LEVEL` and `PROTECTED_BRANCHES` override it. `REPO_GATE_POLICY_FILE` and `REPO_GATE_AUDIT_LOG` change where the policy and log are kept.
 
 ## Connect your client
 

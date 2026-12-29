@@ -15,6 +15,36 @@ pub struct Policy {
     pub access_level: String, // "read" or "write_branch"
     pub protected_branches: Vec<String>,
     pub audit_log_path: Option<PathBuf>,
+    /// The policy file in use, if any.
+    pub source: Option<PathBuf>,
+}
+
+const HOME_POLICY: &str = "~/.repo-gate-mcp/policy.json";
+
+/// Creates the policy in the home folder, or returns `false` if there already is one.
+pub fn init() -> Result<(PathBuf, bool), String> {
+    let path = expand_tilde(HOME_POLICY);
+    if !path.is_absolute() {
+        return Err("cannot find your home folder; use --policy-file instead".to_string());
+    }
+    let fail = |e: std::io::Error| format!("cannot create '{}': {}", path.display(), e);
+    fs::create_dir_all(path.parent().expect("has a parent")).map_err(fail)?;
+    match OpenOptions::new().write(true).create_new(true).open(&path) {
+        Ok(mut f) => f
+            .write_all(include_bytes!("../policy.example.json"))
+            .map_err(fail)?,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return Ok((path, false)),
+        Err(e) => return Err(fail(e)),
+    }
+    Ok((path, true))
+}
+
+/// The first file that exists. One that cannot be checked counts as existing, so that reading it
+/// reports the problem instead of a later file being used without a word.
+fn first_existing(candidates: Vec<PathBuf>) -> Option<PathBuf> {
+    candidates
+        .into_iter()
+        .find(|p| p.try_exists().unwrap_or(true))
 }
 
 impl Policy {
@@ -32,15 +62,18 @@ impl Policy {
                 .map(PathBuf::from)
         });
         let candidate = explicit.or_else(|| {
+            // The home folder comes first: a client may start this program inside a repository, and
+            // a policy.json in there must not replace the user's own limits.
+            let in_home = Some(expand_tilde(HOME_POLICY)).filter(|p| p.is_absolute());
             let in_cwd = env::current_dir().ok().map(|d| d.join("policy.json"));
             let beside_exe = env::current_exe()
                 .ok()
                 .and_then(|e| e.parent().map(|p| p.join("policy.json")));
-            [in_cwd, beside_exe].into_iter().flatten().find(|p| p.exists())
+            first_existing([in_home, in_cwd, beside_exe].into_iter().flatten().collect())
         });
-        let file_json = match candidate {
+        let file_json = match &candidate {
             Some(p) => {
-                let raw = fs::read_to_string(&p)
+                let raw = fs::read_to_string(p)
                     .map_err(|e| format!("cannot read policy file '{}': {}", p.display(), e))?;
                 Some(
                     parse_policy_file(&raw)
@@ -128,6 +161,7 @@ impl Policy {
             access_level,
             protected_branches,
             audit_log_path,
+            source: candidate,
         })
     }
 
@@ -386,12 +420,26 @@ mod tests {
     }
 
     #[test]
+    fn earlier_policy_files_win() {
+        let (here, _file) = create_private_temp_file("repo-gate-order").unwrap();
+        let missing = here.with_extension("missing");
+        let later = PathBuf::from("later.json");
+        assert_eq!(
+            first_existing(vec![missing.clone(), here.clone(), later]),
+            Some(here.clone())
+        );
+        assert_eq!(first_existing(vec![missing]), None);
+        let _ = fs::remove_file(here);
+    }
+
+    #[test]
     fn qualified_branch_names_do_not_bypass_protection() {
         let pol = Policy {
             allowed_repos: vec![],
             access_level: "write_branch".into(),
             protected_branches: vec!["main".into()],
             audit_log_path: None,
+            source: None,
         };
         for b in ["main", "MAIN", "heads/main", "refs/heads/main", "Refs/Heads/Main"] {
             assert!(pol.is_protected_branch(b), "{} not protected", b);
