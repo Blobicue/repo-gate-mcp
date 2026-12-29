@@ -77,7 +77,7 @@ On Windows use `.\target\release\antigravity-gh-agent.exe`; the printed commands
 | Gemini CLI | `gemini` |
 | GitHub Copilot CLI, and the Copilot harness in VS Code | `copilot` |
 | Hermes | `hermes` |
-| Kimi CLI | `kimi` |
+| Kimi Code CLI | `kimi` |
 | MiniMax Code | `minimax` |
 | OpenCode | `opencode` |
 | Qwen Code | `qwen` |
@@ -87,6 +87,8 @@ On Windows use `.\target\release\antigravity-gh-agent.exe`; the printed commands
 For any other client that starts local (stdio) MCP servers, try the default output. Most use the same `mcpServers` JSON.
 
 Microsoft Copilot and Copilot Studio are not supported. They connect only to servers hosted over HTTP, and this one runs on your own computer.
+
+`~` means your home folder, which is `%USERPROFILE%` on Windows.
 
 If you change `policy.json` later, update the client's entry too.
 

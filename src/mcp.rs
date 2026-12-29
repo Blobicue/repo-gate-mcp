@@ -335,26 +335,38 @@ fn rpc_error(id: Json, code: i64, message: &str) -> Json {
 }
 
 pub fn serve_stdio<G: GhApi>(policy: &Policy, api: &G) -> io::Result<()> {
-    let stdin = io::stdin();
-    let stdout = io::stdout();
-    let mut out = stdout.lock();
+    serve(io::stdin().lock(), io::stdout().lock(), policy, api)
+}
 
-    for line_res in stdin.lock().lines() {
-        let line = line_res?;
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
+fn serve<R: BufRead, W: Write, G: GhApi>(
+    mut input: R,
+    mut out: W,
+    policy: &Policy,
+    api: &G,
+) -> io::Result<()> {
+    let mut raw = Vec::new();
+    loop {
+        raw.clear();
+        if input.read_until(b'\n', &mut raw)? == 0 {
+            return Ok(());
         }
-        let resp = match json::parse(trimmed) {
-            Ok(req) => handle_rpc(&req, policy, api),
-            Err(_) => Some(rpc_error(Json::Null, -32700, "Parse error")),
+        // Windows PowerShell can put a byte-order mark before the first line it pipes.
+        let bytes = raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw);
+        // Badly encoded input is a parse error for that line, not a reason to stop the server.
+        let parsed = match std::str::from_utf8(bytes) {
+            Ok(text) if text.trim().is_empty() => continue,
+            Ok(text) => json::parse(text.trim()).ok(),
+            Err(_) => None,
+        };
+        let resp = match parsed {
+            Some(req) => handle_rpc(&req, policy, api),
+            None => Some(rpc_error(Json::Null, -32700, "Parse error")),
         };
         if let Some(r) = resp {
             writeln!(out, "{}", r.to_compact_string())?;
             out.flush()?;
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -371,5 +383,36 @@ mod tests {
                 .and_then(|v| v.as_bool());
             assert_eq!(read_only, Some(!is_write_tool(name)), "{}", name);
         }
+    }
+
+    struct NoApi;
+    impl GhApi for NoApi {
+        fn request(
+            &self,
+            _method: &str,
+            _endpoint: &str,
+            _body: Option<&Json>,
+        ) -> Result<Json, crate::gh::ToolError> {
+            Err(crate::gh::ToolError::err("not available in this test"))
+        }
+    }
+
+    #[test]
+    fn server_accepts_a_bom_and_survives_bad_encoding() {
+        let policy = Policy {
+            allowed_repos: vec![],
+            access_level: "read".into(),
+            protected_branches: vec![],
+            audit_log_path: None,
+        };
+        let input = b"\xef\xbb\xbf{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n\"\xff\"\n\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}";
+        let mut out = Vec::new();
+        serve(&input[..], &mut out, &policy, &NoApi).unwrap();
+        let out = String::from_utf8(out).unwrap();
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 3, "{}", out);
+        assert!(lines[0].contains("\"id\":1") && lines[0].contains("result"));
+        assert!(lines[1].contains("-32700"));
+        assert!(lines[2].contains("\"id\":2") && lines[2].contains("result"));
     }
 }

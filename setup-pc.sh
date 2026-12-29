@@ -44,7 +44,8 @@ else
     echo "GitHub CLI (gh) is not installed. Install it from https://cli.github.com/, or use --forgejo." >&2
     exit 1
   fi
-  if ! gh auth status >/dev/null 2>&1; then
+  # Not `gh auth status`: it fails if any other signed-in account has an expired token.
+  if ! gh api user --silent >/dev/null 2>&1; then
     echo "Opening GitHub sign-in in your browser..."
     gh auth login --web --git-protocol https
   fi

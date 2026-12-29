@@ -80,7 +80,8 @@ if ($useForgejo) {
   if ($ghExe) {
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    & $ghExe auth status 2>$null | Out-Null
+    # Not `gh auth status`: it fails if any other signed-in account has an expired token.
+    & $ghExe api user --silent 2>$null | Out-Null
     $ghRc = $LASTEXITCODE
     $ErrorActionPreference = $prevEap
     if ($ghRc -ne 0) {

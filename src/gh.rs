@@ -55,23 +55,12 @@ impl LiveGhCli {
         }
     }
 
+    /// Asks GitHub who the active account is. `gh auth status` is not used because it fails when
+    /// any other signed-in account has an expired token, even if the active one works.
     pub fn verify_auth(&self) -> Result<(), String> {
-        let out = Command::new(&self.gh_exe)
-            .args(["auth", "status"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .output()
-            .map_err(|_| {
-                "GitHub CLI (`gh`) not found. Install it (winget install GitHub.cli) and run `gh auth login`."
-                    .to_string()
-            })?;
-        if !out.status.success() {
-            return Err(
-                "GitHub CLI is not authenticated. Run `gh auth login --web` once (browser GitHub OAuth, zero manual PATs)."
-                    .to_string(),
-            );
-        }
-        Ok(())
+        self.request("GET", "/user", None)
+            .map(|_| ())
+            .map_err(|e| e.message)
     }
 }
 
@@ -162,7 +151,10 @@ impl GhApi for LiveGhCli {
 
         if !out.status.success() {
             let msg = if !stderr.is_empty() { stderr } else { stdout };
-            if msg.contains("not logged into any GitHub hosts") || msg.contains("HTTP 401") {
+            if msg.contains("not logged into any GitHub hosts")
+                || msg.contains("gh auth login")
+                || msg.contains("HTTP 401")
+            {
                 return Err(ToolError::err(
                     "GitHub CLI is not authenticated. Run `gh auth login --web` on your PC.",
                 ));

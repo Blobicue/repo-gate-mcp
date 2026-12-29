@@ -19,8 +19,17 @@ enum Format {
 pub struct Client {
     pub name: &'static str,
     format: Format,
+    next_step: &'static str,
+}
+
+impl Client {
     /// What to do with the output. Printed to stderr so stdout stays pasteable.
-    pub next_step: &'static str,
+    pub fn next_step(&self, windows: bool) -> &'static str {
+        if windows && self.name == "hermes" {
+            return "Merge into %LOCALAPPDATA%\\hermes\\config.yaml, or config.yaml in HERMES_HOME if you set it (keep one mcp_servers: line):";
+        }
+        self.next_step
+    }
 }
 
 const fn client(name: &'static str, format: Format, next_step: &'static str) -> Client {
@@ -38,7 +47,7 @@ pub const CLIENTS: &[Client] = &[
     client(
         "antigravity",
         Format::McpServers,
-        "Merge into your client's MCP config (Antigravity: Manage MCP Servers > View raw config):",
+        "Merge into your client's MCP config (Antigravity: ~/.gemini/config/mcp_config.json):",
     ),
     client("claude", Format::ClaudeCommand, RUN),
     client(
@@ -75,7 +84,7 @@ pub const CLIENTS: &[Client] = &[
     client(
         "crush",
         Format::Crush,
-        "Merge into your crush.json (`crush dirs` shows the folder):",
+        "Merge into ~/.config/crush/crush.json (the config folder, not the data folder):",
     ),
     client(
         "zed",
@@ -87,11 +96,15 @@ pub const CLIENTS: &[Client] = &[
         Format::McpServers,
         "Merge into ~/.qwen/settings.json:",
     ),
-    client("kimi", Format::McpServers, "Merge into ~/.kimi/mcp.json:"),
+    client(
+        "kimi",
+        Format::McpServers,
+        "Merge into ~/.kimi-code/mcp.json (the older kimi-cli uses ~/.kimi/mcp.json):",
+    ),
     client(
         "minimax",
         Format::McpServers,
-        "Merge into ~/.minimax/mcp.json, or paste into MCP Servers > JSON mode:",
+        "Paste into MCP Servers > JSON mode, or merge into ~/.minimax/mcp.json:",
     ),
     client(
         "zcode",
@@ -106,7 +119,7 @@ pub const CLIENTS: &[Client] = &[
     client(
         "hermes",
         Format::HermesYaml,
-        "Merge into ~/.hermes/config.yaml (keep one mcp_servers: line):",
+        "Merge into ~/.hermes/config.yaml, or config.yaml in HERMES_HOME if you set it (keep one mcp_servers: line):",
     ),
 ];
 

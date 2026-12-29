@@ -367,7 +367,7 @@ fn main() {
                 args: mcp_args,
                 env: env_vars,
             };
-            eprintln!("{}", client.next_step);
+            eprintln!("{}", client.next_step(cfg!(windows)));
             println!("{}", clients::render(client, &entry, cfg!(windows)));
         }
         "chat" => {
