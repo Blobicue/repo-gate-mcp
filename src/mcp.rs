@@ -350,8 +350,11 @@ fn serve<R: BufRead, W: Write, G: GhApi>(
         if input.read_until(b'\n', &mut raw)? == 0 {
             return Ok(());
         }
-        // Windows PowerShell can put a byte-order mark before the first line it pipes.
-        let bytes = raw.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&raw);
+        // Windows PowerShell can put one or even two byte-order marks before the first line.
+        let mut bytes = raw.as_slice();
+        while let Some(rest) = bytes.strip_prefix(b"\xef\xbb\xbf") {
+            bytes = rest;
+        }
         // Badly encoded input is a parse error for that line, not a reason to stop the server.
         let parsed = match std::str::from_utf8(bytes) {
             Ok(text) if text.trim().is_empty() => continue,
@@ -398,14 +401,14 @@ mod tests {
     }
 
     #[test]
-    fn server_accepts_a_bom_and_survives_bad_encoding() {
+    fn server_accepts_boms_and_survives_bad_encoding() {
         let policy = Policy {
             allowed_repos: vec![],
             access_level: "read".into(),
             protected_branches: vec![],
             audit_log_path: None,
         };
-        let input = b"\xef\xbb\xbf{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n\"\xff\"\n\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}";
+        let input = b"\xef\xbb\xbf\xef\xbb\xbf{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n\"\xff\"\n\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}";
         let mut out = Vec::new();
         serve(&input[..], &mut out, &policy, &NoApi).unwrap();
         let out = String::from_utf8(out).unwrap();

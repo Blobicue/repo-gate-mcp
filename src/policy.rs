@@ -219,7 +219,7 @@ fn parse_access_level(raw: &str) -> Result<String, String> {
 
 fn parse_policy_file(raw: &str) -> Result<Json, String> {
     // Windows PowerShell 5.1 and Notepad may save UTF-8 with a byte-order mark.
-    let parsed = json::parse(raw.strip_prefix('\u{feff}').unwrap_or(raw))?;
+    let parsed = json::parse(raw.trim_start_matches('\u{feff}'))?;
     let Json::Object(map) = &parsed else {
         return Err("top level must be a JSON object".to_string());
     };

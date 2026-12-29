@@ -117,6 +117,14 @@ $BIN auth-status --provider forgejo
 $BIN mcp-config --provider forgejo --forgejo-token-file /path/to/token
 ```
 
+## Piping requests from PowerShell
+
+MCP clients handle this for you. If you pipe JSON into `mcp` yourself from Windows PowerShell 5.1, it replaces non-ASCII characters with `?` by default. Run this first:
+
+```powershell
+$OutputEncoding = New-Object Text.UTF8Encoding $false
+```
+
 ## Test
 
 ```bash

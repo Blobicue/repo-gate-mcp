@@ -740,3 +740,27 @@ pub fn execute_tool<G: GhApi>(
         _ => Err(ToolError::err(format!("Unknown tool: {}", tool_name))),
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    fn fake_gh(name: &str) -> LiveGhCli {
+        LiveGhCli {
+            gh_exe: PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(name),
+        }
+    }
+
+    #[test]
+    fn an_expired_second_account_does_not_block_the_active_one() {
+        assert_eq!(fake_gh("gh-second-account-expired.sh").verify_auth(), Ok(()));
+    }
+
+    #[test]
+    fn signed_out_users_are_told_to_sign_in() {
+        let err = fake_gh("gh-signed-out.sh").verify_auth().unwrap_err();
+        assert!(err.contains("gh auth login --web"), "{}", err);
+    }
+}
