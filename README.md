@@ -26,7 +26,7 @@ With the default Gemini backend, `chat` sends your prompts and whatever the tool
 
 You need [Rust](https://rustup.rs/), and the [GitHub CLI](https://cli.github.com/) for GitHub. HTTPS Forgejo and Gemini also use the system `curl`.
 
-Linux or macOS:
+Linux (macOS should work too, but is not tested); add `--forgejo` to skip the GitHub sign-in:
 
 ```bash
 git clone https://github.com/Blobicue/antigravity-local-github-agent.git

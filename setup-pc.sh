@@ -1,34 +1,58 @@
 #!/usr/bin/env bash
-# 1-command local PC bootstrap (Linux / macOS — 100% Pure Rust, 0 Python, 0 crates):
+# Local setup for Linux and macOS: builds the binary, runs the self-test, creates policy.json,
+# then checks sign-in. Pass --forgejo (or set FORGEJO_URL / FORGEJO_TOKEN / FORGEJO_TOKEN_FILE)
+# to use Forgejo without the GitHub CLI.
 set -euo pipefail
 
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "${DIR}"
+use_forgejo=0
+for arg in "$@"; do
+  case "$arg" in
+    --forgejo) use_forgejo=1 ;;
+    -h|--help) echo "Usage: ./setup-pc.sh [--forgejo]"; exit 0 ;;
+    *) echo "Unknown option: $arg (usage: ./setup-pc.sh [--forgejo])" >&2; exit 2 ;;
+  esac
+done
+if [ -n "${FORGEJO_URL:-}${FORGEJO_TOKEN:-}${FORGEJO_TOKEN_FILE:-}" ]; then
+  use_forgejo=1
+fi
 
-command -v cargo >/dev/null 2>&1 || { echo "Rust (cargo) is not installed. Install from https://rustup.rs/"; exit 1; }
+cd "$(dirname "${BASH_SOURCE[0]}")"
+bin=./target/release/antigravity-gh-agent
 
-echo "Building pure-Rust zero-dependency binary..."
-cargo build --release
-./target/release/antigravity-gh-agent selftest
+command -v cargo >/dev/null 2>&1 || { echo "Rust (cargo) is not installed. Install it from https://rustup.rs/" >&2; exit 1; }
 
-if [ ! -f "policy.json" ]; then
+echo "Building..."
+cargo build --release --locked
+"$bin" selftest
+
+if [ ! -f policy.json ]; then
   cp policy.example.json policy.json
   echo "Created policy.json (edit allowed_repos before use)."
 fi
 
-if ! command -v gh >/dev/null 2>&1; then
-  echo "GitHub CLI (gh) is not installed. Install from https://cli.github.com/ then run: gh auth login --web"
-  exit 1
-fi
-
-if ! gh auth status >/dev/null 2>&1; then
-  echo "Launching browser GitHub OAuth sign-in (no manual PAT needed)..."
-  gh auth login --web --git-protocol https
+if [ "$use_forgejo" = 1 ]; then
+  provider=" --provider forgejo"
+  if [ -n "${FORGEJO_TOKEN:-}${FORGEJO_TOKEN_FILE:-}" ]; then
+    "$bin" auth-status --provider forgejo
+  else
+    echo "Set FORGEJO_URL and FORGEJO_TOKEN (or FORGEJO_TOKEN_FILE), then run:"
+    echo "  $bin auth-status --provider forgejo"
+  fi
+else
+  provider=""
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "GitHub CLI (gh) is not installed. Install it from https://cli.github.com/, or use --forgejo." >&2
+    exit 1
+  fi
+  if ! gh auth status >/dev/null 2>&1; then
+    echo "Opening GitHub sign-in in your browser..."
+    gh auth login --web --git-protocol https
+  fi
+  "$bin" auth-status
 fi
 
 echo ""
-echo "Ready! Native binary: ./target/release/antigravity-gh-agent"
-echo "  1. Check GitHub OAuth:    ./target/release/antigravity-gh-agent auth-status"
-echo "  2. Print MCP config JSON: ./target/release/antigravity-gh-agent mcp-config"
-echo "  3. Chat (Gemini API):     GEMINI_API_KEY=... ./target/release/antigravity-gh-agent chat"
-echo "  4. Chat (local model):    ./target/release/antigravity-gh-agent chat --backend local-openai --base-url http://127.0.0.1:8080/v1"
+echo "Ready: $bin"
+echo "  MCP config:          $bin mcp-config$provider"
+echo "  Chat (Gemini):       GEMINI_API_KEY=... $bin chat$provider"
+echo "  Chat (local model):  $bin chat$provider --backend local-openai --base-url http://127.0.0.1:8080/v1"

@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Setup script (Linux)
+        if: runner.os == 'Linux'
+        run: ./setup-pc.sh --forgejo
+
+      # Windows PowerShell 5.1, which is what the README tells people to run.
+      - name: Setup script (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: powershell -ExecutionPolicy Bypass -File .\setup-pc.ps1 -Forgejo
+
+      - name: Repeat the self-test
+        shell: bash
+        run: for i in $(seq 50); do ./target/release/antigravity-gh-agent selftest >/dev/null; done
+
+      - name: Read this repository through the real GitHub CLI
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOWED_REPOS: ${{ github.repository }}
+          ACCESS_LEVEL: read
+        run: |
+          request='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"github_read_file","arguments":{"owner":"'"${GITHUB_REPOSITORY%/*}"'","repo":"'"${GITHUB_REPOSITORY#*/}"'","path":"Cargo.toml"}}}'
+          reply="$(printf '%s\n' "$request" | ./target/release/antigravity-gh-agent mcp)"
+          printf '%s\n' "$reply"
+          grep -q '"isError":false' <<<"$reply"
+          grep -q 'antigravity-gh-agent' <<<"$reply"
