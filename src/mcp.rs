@@ -183,6 +183,18 @@ fn tool_def(name: &str, desc: &str, schema: Json) -> Json {
         ("name", Json::Str(name.into())),
         ("description", Json::Str(desc.into())),
         ("inputSchema", schema),
+        ("annotations", annotations(name)),
+    ])
+}
+
+/// Hints that let the client decide when to ask the user. They grant nothing by themselves.
+fn annotations(name: &str) -> Json {
+    let writes = is_write_tool(name);
+    Json::obj([
+        ("readOnlyHint", Json::Bool(!writes)),
+        // Only github_put_file can replace existing content.
+        ("destructiveHint", Json::Bool(name == "github_put_file")),
+        ("openWorldHint", Json::Bool(true)),
     ])
 }
 
@@ -343,4 +355,21 @@ pub fn serve_stdio<G: GhApi>(policy: &Policy, api: &G) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_tool_is_labelled_read_or_write() {
+        for tool in tools_list(false) {
+            let name = tool.get("name").and_then(|v| v.as_str()).unwrap();
+            let read_only = tool
+                .get("annotations")
+                .and_then(|a| a.get("readOnlyHint"))
+                .and_then(|v| v.as_bool());
+            assert_eq!(read_only, Some(!is_write_tool(name)), "{}", name);
+        }
+    }
 }

@@ -2,6 +2,7 @@
 
 mod agent;
 mod base64;
+mod clients;
 mod forgejo;
 mod gh;
 mod json;
@@ -9,6 +10,7 @@ mod mcp;
 mod policy;
 
 use crate::agent::{Backend, ChatConfig};
+use crate::clients::{Client, ServerEntry};
 use crate::forgejo::ForgejoClient;
 use crate::gh::{execute_tool, GhApi, LiveGhCli, ToolError};
 use crate::json::Json;
@@ -51,7 +53,7 @@ fn print_usage() {
          USAGE:\n\
            antigravity-gh-agent mcp [--provider github|forgejo] [--forgejo-url URL] [--forgejo-token-file PATH] [--read-only] [--allowed-repos PAT] [--policy-file PATH]\n\
            antigravity-gh-agent chat [--provider github|forgejo] [--forgejo-url URL] [--backend gemini|local-openai] [--model NAME] [--base-url URL] [--read-only] [PROMPT]\n\
-           antigravity-gh-agent mcp-config [--provider github|forgejo] [--forgejo-url URL] [--read-only]\n\
+           antigravity-gh-agent mcp-config [--client antigravity|claude|codex|hermes] [--provider github|forgejo] [--forgejo-url URL] [--read-only]\n\
            antigravity-gh-agent auth-status [--provider github|forgejo] [--forgejo-url URL] [--allowed-repos PAT]\n\
            antigravity-gh-agent selftest\n\n\
          FORGEJO MODE (ZERO GITHUB):\n\
@@ -127,6 +129,7 @@ fn main() {
     let mut provider_flag: Option<String> = None;
     let mut forgejo_url_flag: Option<String> = None;
     let mut forgejo_token_file_flag: Option<String> = None;
+    let mut client = Client::Json;
     let mut backend = Backend::Gemini;
     let mut model: Option<String> = None;
     let mut base_url = "http://127.0.0.1:8080/v1".to_string();
@@ -143,6 +146,17 @@ fn main() {
                     process::exit(2);
                 }
                 provider_flag = Some(rest[i].to_ascii_lowercase());
+            }
+            "--client" => {
+                i += 1;
+                let value = rest.get(i).map(String::as_str).unwrap_or("");
+                client = match Client::parse(value) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        eprintln!("error: {}", e);
+                        process::exit(2);
+                    }
+                };
             }
             "--forgejo-url" => {
                 i += 1;
@@ -301,57 +315,56 @@ fn main() {
                 || env::var("FORGEJO_URL")
                     .ok()
                     .is_some_and(|s| !s.trim().is_empty());
-            let mut mcp_args = vec![Json::Str("mcp".into())];
+            let mut mcp_args = vec!["mcp".to_string()];
             if use_forgejo {
-                mcp_args.push(Json::Str("--provider".into()));
-                mcp_args.push(Json::Str("forgejo".into()));
+                mcp_args.push("--provider".to_string());
+                mcp_args.push("forgejo".to_string());
             }
             if read_only {
-                mcp_args.push(Json::Str("--read-only".into()));
+                mcp_args.push("--read-only".to_string());
             }
-            let mut env_map = std::collections::BTreeMap::new();
-            env_map.insert(
-                "ALLOWED_REPOS".to_string(),
-                Json::Str(pol.allowed_repos.join(",")),
-            );
-            env_map.insert(
-                "ACCESS_LEVEL".to_string(),
-                Json::Str(pol.access_level.clone()),
-            );
-            env_map.insert(
-                "PROTECTED_BRANCHES".to_string(),
-                Json::Str(pol.protected_branches.join(",")),
-            );
-            let server_key = if use_forgejo {
+            let mut env_vars = vec![
+                ("ACCESS_LEVEL".to_string(), pol.access_level.clone()),
+                ("ALLOWED_REPOS".to_string(), pol.allowed_repos.join(",")),
+                (
+                    "PROTECTED_BRANCHES".to_string(),
+                    pol.protected_branches.join(","),
+                ),
+            ];
+            let name = if use_forgejo {
                 let fj_url = forgejo_url_flag
                     .clone()
                     .or_else(|| env::var("FORGEJO_URL").ok())
                     .unwrap_or_else(|| "http://127.0.0.1:3000".to_string());
-                env_map.insert("FORGEJO_URL".to_string(), Json::Str(fj_url));
-                if let Some(ref tf) = forgejo_token_file_flag {
-                    env_map.insert("FORGEJO_TOKEN_FILE".to_string(), Json::Str(tf.clone()));
+                env_vars.push(("FORGEJO_URL".to_string(), fj_url));
+                let token_file = forgejo_token_file_flag.clone().or_else(|| {
+                    env::var("FORGEJO_TOKEN_FILE")
+                        .ok()
+                        .filter(|s| !s.trim().is_empty())
+                });
+                if let Some(tf) = token_file {
+                    // The client starts the server from another folder, so make the path absolute.
+                    let abs = std::path::absolute(&tf)
+                        .map(|p| p.display().to_string())
+                        .unwrap_or(tf);
+                    env_vars.push(("FORGEJO_TOKEN_FILE".to_string(), abs));
                 } else {
-                    env_map.insert(
+                    env_vars.push((
                         "FORGEJO_TOKEN".to_string(),
-                        Json::Str("<PASTE_FORGEJO_PAT>".into()),
-                    );
+                        "<PASTE_FORGEJO_PAT>".to_string(),
+                    ));
                 }
                 "forgejo-local"
             } else {
                 "github-oauth"
             };
-            let cfg = Json::obj([(
-                "mcpServers",
-                Json::obj([(
-                    server_key,
-                    Json::obj([
-                        ("command", Json::Str(exe)),
-                        ("args", Json::Array(mcp_args)),
-                        ("env", Json::Object(env_map)),
-                    ]),
-                )]),
-            )]);
-            println!("{}", cfg.to_pretty_string());
+            let entry = ServerEntry {
+                name,
+                command: exe,
+                args: mcp_args,
+                env: env_vars,
+            };
+            println!("{}", clients::render(client, &entry, cfg!(windows)));
         }
         "chat" => {
             let api = match build_provider(

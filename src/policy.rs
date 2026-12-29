@@ -218,7 +218,8 @@ fn parse_access_level(raw: &str) -> Result<String, String> {
 }
 
 fn parse_policy_file(raw: &str) -> Result<Json, String> {
-    let parsed = json::parse(raw)?;
+    // Windows PowerShell 5.1 and Notepad may save UTF-8 with a byte-order mark.
+    let parsed = json::parse(raw.strip_prefix('\u{feff}').unwrap_or(raw))?;
     let Json::Object(map) = &parsed else {
         return Err("top level must be a JSON object".to_string());
     };
@@ -370,6 +371,7 @@ mod tests {
     #[test]
     fn policy_file_rejects_mistakes() {
         assert!(parse_policy_file(r#"{"allowed_repos":["me/x"],"access_level":"read"}"#).is_ok());
+        assert!(parse_policy_file("\u{feff}{\"access_level\":\"read\"}").is_ok());
         for bad in [
             r#"{"access_level":"read-only"}"#,
             r#"{"access_level":"read",}"#,

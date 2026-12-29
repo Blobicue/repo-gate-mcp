@@ -1,6 +1,6 @@
 # antigravity-gh-agent
 
-A local MCP server and small terminal agent that gives Antigravity (or any MCP host) limited access to your GitHub or self-hosted Forgejo repositories. It is one Rust binary with no external crates.
+A local MCP server and small terminal agent that gives Claude Code, Codex, Hermes, Antigravity or any other MCP client limited access to your GitHub or self-hosted Forgejo repositories. It is one Rust binary with no external crates.
 
 This is an independent project. It is not affiliated with or endorsed by Google or GitHub.
 
@@ -18,7 +18,7 @@ This is an independent project. It is not affiliated with or endorsed by Google 
 - **Invalid settings stop the program:** a mistake in `policy.json` is an error, not a fallback.
 - **Audit log:** tool calls are appended to `~/.antigravity-github-agent/audit.jsonl`.
 
-In `chat` mode every write asks for confirmation. In `mcp` mode it does not: your MCP host is responsible for asking. These limits apply only to this program, so also turn on branch protection on the server.
+In `chat` mode every write asks for confirmation. In `mcp` mode it does not: your MCP client is responsible for asking. Each tool is labelled as read-only or writing so the client can tell them apart. These limits apply only to this program, so also turn on branch protection on the server.
 
 With the default Gemini backend, `chat` sends your prompts and whatever the tools read, including private code, to Google's Gemini API. Use `--backend local-openai` to keep them on your machine.
 
@@ -54,6 +54,19 @@ Then edit `policy.json`:
 
 `policy.json` is read from the current folder, or from beside the binary. The environment variables `ALLOWED_REPOS`, `ACCESS_LEVEL` and `PROTECTED_BRANCHES` override it.
 
+## Connect your client
+
+Edit `policy.json` first, because its values are copied into the output. Then run one of these from the repository folder:
+
+| Client | Run | Then |
+|---|---|---|
+| Claude Code | `$BIN mcp-config --client claude` | Run the command it prints |
+| Codex | `$BIN mcp-config --client codex` | Run the command it prints |
+| Hermes | `$BIN mcp-config --client hermes` | Merge the output into `~/.hermes/config.yaml`. If `mcp_servers:` is already there, add only the entry below it |
+| Antigravity, Claude Desktop and others | `$BIN mcp-config` | Merge the JSON into the client's MCP config |
+
+`$BIN` is `./target/release/antigravity-gh-agent`, or `.\target\release\antigravity-gh-agent.exe` on Windows, where the printed commands are for PowerShell. If you change `policy.json` later, remove the server from the client and add it again.
+
 ## Use
 
 On Windows the binary is `.\target\release\antigravity-gh-agent.exe`.
@@ -62,7 +75,7 @@ On Windows the binary is `.\target\release\antigravity-gh-agent.exe`.
 BIN=./target/release/antigravity-gh-agent
 
 $BIN auth-status     # check sign-in and the active policy
-$BIN mcp-config      # print the config to paste into your MCP host
+$BIN mcp-config      # print MCP client setup (see above)
 $BIN mcp             # run as a stdio MCP server
 $BIN selftest
 

@@ -6,7 +6,7 @@ authors = ["Blobicue"]
 license = "Apache-2.0"
 repository = "https://github.com/Blobicue/antigravity-local-github-agent"
 readme = "README.md"
-description = "Zero-dependency pure-Rust local Antigravity MCP server & agent CLI backed by Forgejo API v1 and gh CLI GitHub OAuth (zero Python)."
+description = "Local MCP server and terminal agent with policy-limited access to GitHub or self-hosted Forgejo repositories."
 exclude = ["setup-pc.*"]
 
 [dependencies]
