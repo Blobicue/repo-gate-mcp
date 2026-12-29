@@ -10,7 +10,7 @@ mod mcp;
 mod policy;
 
 use crate::agent::{Backend, ChatConfig};
-use crate::clients::{Client, ServerEntry};
+use crate::clients::ServerEntry;
 use crate::forgejo::ForgejoClient;
 use crate::gh::{execute_tool, GhApi, LiveGhCli, ToolError};
 use crate::json::Json;
@@ -53,12 +53,15 @@ fn print_usage() {
          USAGE:\n\
            antigravity-gh-agent mcp [--provider github|forgejo] [--forgejo-url URL] [--forgejo-token-file PATH] [--read-only] [--allowed-repos PAT] [--policy-file PATH]\n\
            antigravity-gh-agent chat [--provider github|forgejo] [--forgejo-url URL] [--backend gemini|local-openai] [--model NAME] [--base-url URL] [--read-only] [PROMPT]\n\
-           antigravity-gh-agent mcp-config [--client antigravity|claude|codex|hermes] [--provider github|forgejo] [--forgejo-url URL] [--read-only]\n\
+           antigravity-gh-agent mcp-config [--client NAME] [--provider github|forgejo] [--forgejo-url URL] [--read-only]\n\
            antigravity-gh-agent auth-status [--provider github|forgejo] [--forgejo-url URL] [--allowed-repos PAT]\n\
            antigravity-gh-agent selftest\n\n\
          FORGEJO MODE (ZERO GITHUB):\n\
-           Set FORGEJO_URL=http://127.0.0.1:3000 (or https://git.yourdomain.com) and FORGEJO_TOKEN (or --forgejo-token-file).\n",
-        env!("CARGO_PKG_VERSION")
+           Set FORGEJO_URL=http://127.0.0.1:3000 (or https://git.yourdomain.com) and FORGEJO_TOKEN (or --forgejo-token-file).\n\n\
+         MCP CLIENTS (--client):\n\
+           {}\n",
+        env!("CARGO_PKG_VERSION"),
+        clients::client_names()
     );
 }
 
@@ -129,7 +132,7 @@ fn main() {
     let mut provider_flag: Option<String> = None;
     let mut forgejo_url_flag: Option<String> = None;
     let mut forgejo_token_file_flag: Option<String> = None;
-    let mut client = Client::Json;
+    let mut client = &clients::CLIENTS[0];
     let mut backend = Backend::Gemini;
     let mut model: Option<String> = None;
     let mut base_url = "http://127.0.0.1:8080/v1".to_string();
@@ -150,7 +153,7 @@ fn main() {
             "--client" => {
                 i += 1;
                 let value = rest.get(i).map(String::as_str).unwrap_or("");
-                client = match Client::parse(value) {
+                client = match clients::find_client(value) {
                     Ok(c) => c,
                     Err(e) => {
                         eprintln!("error: {}", e);
@@ -364,6 +367,7 @@ fn main() {
                 args: mcp_args,
                 env: env_vars,
             };
+            eprintln!("{}", client.next_step);
             println!("{}", clients::render(client, &entry, cfg!(windows)));
         }
         "chat" => {

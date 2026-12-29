@@ -3,27 +3,132 @@
 use crate::json::Json;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Client {
-    /// The `mcpServers` JSON used by Antigravity, Claude Desktop and many other hosts.
-    Json,
-    Claude,
-    Codex,
-    Hermes,
+enum Format {
+    /// `{"mcpServers": {...}}`, which most clients share.
+    McpServers,
+    ClaudeCommand,
+    CodexCommand,
+    CopilotCommand,
+    OpenCode,
+    Crush,
+    Zed,
+    HermesYaml,
+    DeepSeekYaml,
 }
 
-impl Client {
-    pub fn parse(s: &str) -> Result<Self, String> {
-        match s.to_ascii_lowercase().as_str() {
-            "json" | "antigravity" => Ok(Client::Json),
-            "claude" => Ok(Client::Claude),
-            "codex" => Ok(Client::Codex),
-            "hermes" => Ok(Client::Hermes),
-            other => Err(format!(
-                "unsupported --client '{}' (use antigravity, claude, codex or hermes)",
-                other
-            )),
-        }
+pub struct Client {
+    pub name: &'static str,
+    format: Format,
+    /// What to do with the output. Printed to stderr so stdout stays pasteable.
+    pub next_step: &'static str,
+}
+
+const fn client(name: &'static str, format: Format, next_step: &'static str) -> Client {
+    Client {
+        name,
+        format,
+        next_step,
     }
+}
+
+const RUN: &str = "Run this command:";
+
+/// The first entry is the default.
+pub const CLIENTS: &[Client] = &[
+    client(
+        "antigravity",
+        Format::McpServers,
+        "Merge into your client's MCP config (Antigravity: Manage MCP Servers > View raw config):",
+    ),
+    client("claude", Format::ClaudeCommand, RUN),
+    client(
+        "claude-desktop",
+        Format::McpServers,
+        "Merge into claude_desktop_config.json (Settings > Developer > Edit Config):",
+    ),
+    client("codex", Format::CodexCommand, RUN),
+    client(
+        "copilot",
+        Format::CopilotCommand,
+        "Run this command (GitHub Copilot CLI; VS Code's Copilot harness reads the same config):",
+    ),
+    client(
+        "gemini",
+        Format::McpServers,
+        "Merge into ~/.gemini/settings.json:",
+    ),
+    client(
+        "cursor",
+        Format::McpServers,
+        "Merge into ~/.cursor/mcp.json:",
+    ),
+    client(
+        "opencode",
+        Format::OpenCode,
+        "Merge into ~/.config/opencode/opencode.json:",
+    ),
+    client(
+        "cline",
+        Format::McpServers,
+        "Merge into Cline's MCP settings (MCP Servers > Configure > Configure MCP Servers):",
+    ),
+    client(
+        "crush",
+        Format::Crush,
+        "Merge into your crush.json (`crush dirs` shows the folder):",
+    ),
+    client(
+        "zed",
+        Format::Zed,
+        "Merge into Zed's settings.json (command palette: zed: open settings file):",
+    ),
+    client(
+        "qwen",
+        Format::McpServers,
+        "Merge into ~/.qwen/settings.json:",
+    ),
+    client("kimi", Format::McpServers, "Merge into ~/.kimi/mcp.json:"),
+    client(
+        "minimax",
+        Format::McpServers,
+        "Merge into ~/.minimax/mcp.json, or paste into MCP Servers > JSON mode:",
+    ),
+    client(
+        "zcode",
+        Format::McpServers,
+        "Paste into Settings > MCP Servers > New > JSON:",
+    ),
+    client(
+        "deepseek",
+        Format::DeepSeekYaml,
+        "Add to ~/.dsh/cordis.patch.yml (DeepSeek Harness is a preview, so this may change):",
+    ),
+    client(
+        "hermes",
+        Format::HermesYaml,
+        "Merge into ~/.hermes/config.yaml (keep one mcp_servers: line):",
+    ),
+];
+
+pub fn client_names() -> String {
+    CLIENTS
+        .iter()
+        .map(|c| c.name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn find_client(name: &str) -> Result<&'static Client, String> {
+    CLIENTS
+        .iter()
+        .find(|c| c.name.eq_ignore_ascii_case(name))
+        .ok_or_else(|| {
+            format!(
+                "unsupported --client '{}' (use one of: {})",
+                name,
+                client_names()
+            )
+        })
 }
 
 pub struct ServerEntry {
@@ -34,34 +139,123 @@ pub struct ServerEntry {
 }
 
 /// `powershell` selects the quoting for clients that are set up with a command.
-pub fn render(client: Client, entry: &ServerEntry, powershell: bool) -> String {
-    match client {
-        Client::Json => render_json(entry),
-        Client::Claude => {
-            let mut parts = words(&["claude", "mcp", "add", "--scope", "user", entry.name]);
-            for (k, v) in &entry.env {
-                parts.push("-e".into());
-                parts.push(format!("{}={}", k, v));
-            }
-            finish_command(parts, entry, powershell)
+pub fn render(client: &Client, entry: &ServerEntry, powershell: bool) -> String {
+    match client.format {
+        Format::McpServers => {
+            let server = Json::obj([
+                ("command", Json::Str(entry.command.clone())),
+                ("args", Json::Array(strings(&entry.args))),
+                ("env", env_json(entry)),
+            ]);
+            nest(&["mcpServers", entry.name], server).to_pretty_string()
         }
-        Client::Codex => {
-            let mut parts = words(&["codex", "mcp", "add", entry.name]);
-            for (k, v) in &entry.env {
-                parts.push("--env".into());
-                parts.push(format!("{}={}", k, v));
-            }
-            finish_command(parts, entry, powershell)
+        Format::Zed => {
+            let server = Json::obj([
+                ("command", Json::Str(entry.command.clone())),
+                ("args", Json::Array(strings(&entry.args))),
+                ("env", env_json(entry)),
+            ]);
+            nest(&["context_servers", entry.name], server).to_pretty_string()
         }
-        Client::Hermes => render_hermes(entry),
+        Format::Crush => {
+            let server = Json::obj([
+                ("type", Json::Str("stdio".into())),
+                ("command", Json::Str(entry.command.clone())),
+                ("args", Json::Array(strings(&entry.args))),
+                ("env", env_json(entry)),
+            ]);
+            nest(&["mcp", entry.name], server).to_pretty_string()
+        }
+        Format::OpenCode => {
+            let mut command = vec![Json::Str(entry.command.clone())];
+            command.extend(strings(&entry.args));
+            let server = Json::obj([
+                ("type", Json::Str("local".into())),
+                ("command", Json::Array(command)),
+                ("environment", env_json(entry)),
+            ]);
+            nest(&["mcp", "servers", entry.name], server).to_pretty_string()
+        }
+        Format::ClaudeCommand => command_line(
+            &["claude", "mcp", "add", "--scope", "user", entry.name],
+            "-e",
+            entry,
+            powershell,
+        ),
+        Format::CodexCommand => command_line(
+            &["codex", "mcp", "add", entry.name],
+            "--env",
+            entry,
+            powershell,
+        ),
+        Format::CopilotCommand => command_line(
+            &["copilot", "mcp", "add", entry.name],
+            "--env",
+            entry,
+            powershell,
+        ),
+        Format::HermesYaml => {
+            let mut out = format!("mcp_servers:\n  {}:\n", entry.name);
+            push_yaml_server(&mut out, "    ", entry);
+            out.push_str("    enabled: true");
+            out
+        }
+        Format::DeepSeekYaml => {
+            let mut out = format!(
+                "- insert:\n    - id: mcp-{0}\n      name: \"@deepseek-ai/dsh-mcp-client\"\n      config:\n        serverName: {0}\n        transport: stdio\n",
+                entry.name
+            );
+            push_yaml_server(&mut out, "        ", entry);
+            out.trim_end().to_string()
+        }
     }
 }
 
-fn words(items: &[&str]) -> Vec<String> {
-    items.iter().map(|s| s.to_string()).collect()
+fn strings(items: &[String]) -> Vec<Json> {
+    items.iter().cloned().map(Json::Str).collect()
 }
 
-fn finish_command(mut parts: Vec<String>, entry: &ServerEntry, powershell: bool) -> String {
+fn env_json(entry: &ServerEntry) -> Json {
+    Json::Object(
+        entry
+            .env
+            .iter()
+            .map(|(k, v)| (k.clone(), Json::Str(v.clone())))
+            .collect(),
+    )
+}
+
+fn nest(path: &[&'static str], value: Json) -> Json {
+    path.iter()
+        .rev()
+        .fold(value, |inner, key| Json::obj([(*key, inner)]))
+}
+
+fn push_yaml_server(out: &mut String, indent: &str, entry: &ServerEntry) {
+    // A JSON string is also a valid YAML double-quoted string, which keeps backslashes intact.
+    let q = |s: &str| Json::Str(s.to_string()).to_compact_string();
+    out.push_str(&format!("{}command: {}\n", indent, q(&entry.command)));
+    out.push_str(&format!("{}args:\n", indent));
+    for a in &entry.args {
+        out.push_str(&format!("{}  - {}\n", indent, q(a)));
+    }
+    out.push_str(&format!("{}env:\n", indent));
+    for (k, v) in &entry.env {
+        out.push_str(&format!("{}  {}: {}\n", indent, k, q(v)));
+    }
+}
+
+fn command_line(
+    start: &[&str],
+    env_flag: &str,
+    entry: &ServerEntry,
+    powershell: bool,
+) -> String {
+    let mut parts: Vec<String> = start.iter().map(|s| s.to_string()).collect();
+    for (k, v) in &entry.env {
+        parts.push(env_flag.to_string());
+        parts.push(format!("{}={}", k, v));
+    }
     parts.push("--".into());
     parts.push(entry.command.clone());
     parts.extend(entry.args.iter().cloned());
@@ -87,46 +281,6 @@ fn quote(s: &str, powershell: bool) -> String {
     }
 }
 
-fn render_json(entry: &ServerEntry) -> String {
-    let args = entry.args.iter().cloned().map(Json::Str).collect();
-    let env = entry
-        .env
-        .iter()
-        .map(|(k, v)| (k.clone(), Json::Str(v.clone())))
-        .collect();
-    Json::obj([(
-        "mcpServers",
-        Json::obj([(
-            entry.name,
-            Json::obj([
-                ("command", Json::Str(entry.command.clone())),
-                ("args", Json::Array(args)),
-                ("env", Json::Object(env)),
-            ]),
-        )]),
-    )])
-    .to_pretty_string()
-}
-
-fn render_hermes(entry: &ServerEntry) -> String {
-    // A JSON string is also a valid YAML double-quoted string, which keeps backslashes intact.
-    let q = |s: &str| Json::Str(s.to_string()).to_compact_string();
-    let mut out = format!(
-        "mcp_servers:\n  {}:\n    command: {}\n    args:\n",
-        entry.name,
-        q(&entry.command)
-    );
-    for a in &entry.args {
-        out.push_str(&format!("    - {}\n", q(a)));
-    }
-    out.push_str("    env:\n");
-    for (k, v) in &entry.env {
-        out.push_str(&format!("      {}: {}\n", k, q(v)));
-    }
-    out.push_str("    enabled: true");
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,11 +298,11 @@ mod tests {
     fn unix_commands_are_quoted() {
         let e = entry("/home/me/it's here/agent");
         assert_eq!(
-            render(Client::Claude, &e, false),
+            render(find_client("claude").unwrap(), &e, false),
             r"claude mcp add --scope user github-oauth -e 'ALLOWED_REPOS=me/*' -- '/home/me/it'\''s here/agent' mcp"
         );
         assert_eq!(
-            render(Client::Codex, &e, false),
+            render(find_client("codex").unwrap(), &e, false),
             r"codex mcp add github-oauth --env 'ALLOWED_REPOS=me/*' -- '/home/me/it'\''s here/agent' mcp"
         );
     }
@@ -157,7 +311,7 @@ mod tests {
     fn powershell_commands_are_quoted() {
         let e = entry(r"C:\My Tools\it's\agent.exe");
         assert_eq!(
-            render(Client::Codex, &e, true),
+            render(find_client("codex").unwrap(), &e, true),
             r"codex mcp add github-oauth --env 'ALLOWED_REPOS=me/*' '--' 'C:\My Tools\it''s\agent.exe' mcp"
         );
     }
@@ -165,14 +319,14 @@ mod tests {
     #[test]
     fn hermes_yaml_escapes_windows_paths() {
         assert_eq!(
-            render(Client::Hermes, &entry(r"C:\tools\agent.exe"), true),
-            "mcp_servers:\n  github-oauth:\n    command: \"C:\\\\tools\\\\agent.exe\"\n    args:\n    - \"mcp\"\n    env:\n      ALLOWED_REPOS: \"me/*\"\n    enabled: true"
+            render(find_client("hermes").unwrap(), &entry(r"C:\tools\agent.exe"), true),
+            "mcp_servers:\n  github-oauth:\n    command: \"C:\\\\tools\\\\agent.exe\"\n    args:\n      - \"mcp\"\n    env:\n      ALLOWED_REPOS: \"me/*\"\n    enabled: true"
         );
     }
 
     #[test]
     fn json_round_trips() {
-        let out = render(Client::Json, &entry(r"C:\tools\agent.exe"), true);
+        let out = render(find_client("antigravity").unwrap(), &entry(r"C:\tools\agent.exe"), true);
         let parsed = crate::json::parse(&out).unwrap();
         let command = parsed
             .get("mcpServers")
@@ -180,6 +334,30 @@ mod tests {
             .and_then(|v| v.get("command"))
             .and_then(|v| v.as_str());
         assert_eq!(command, Some(r"C:\tools\agent.exe"));
-        assert!(Client::parse("nope").is_err());
+        assert!(find_client("nope").is_err());
+    }
+
+    #[test]
+    fn every_client_gets_the_command_args_and_env() {
+        for c in CLIENTS {
+            for (powershell, path) in [(false, "/opt/agent"), (true, r"C:\tools\agent.exe")] {
+                let out = render(c, &entry(path), powershell);
+                let escaped = path.replace('\\', "\\\\");
+                assert!(out.contains(path) || out.contains(&escaped), "{}", c.name);
+                assert!(out.contains("mcp") && out.contains("me/*"), "{}", c.name);
+                if out.starts_with('{') {
+                    crate::json::parse(&out).unwrap();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn opencode_puts_the_arguments_in_the_command() {
+        let out = render(find_client("opencode").unwrap(), &entry("/opt/agent"), false);
+        assert_eq!(
+            crate::json::parse(&out).unwrap().to_compact_string(),
+            r#"{"mcp":{"servers":{"github-oauth":{"command":["/opt/agent","mcp"],"environment":{"ALLOWED_REPOS":"me/*"},"type":"local"}}}}"#
+        );
     }
 }

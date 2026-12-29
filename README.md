@@ -1,6 +1,6 @@
 # antigravity-gh-agent
 
-A local MCP server and small terminal agent that gives Claude Code, Codex, Hermes, Antigravity or any other MCP client limited access to your GitHub or self-hosted Forgejo repositories. It is one Rust binary with no external crates.
+A local MCP server and small terminal agent that gives coding agents such as Claude Code, Codex, GitHub Copilot, Antigravity and OpenCode limited access to your GitHub or self-hosted Forgejo repositories. It is one Rust binary with no external crates.
 
 This is an independent project. It is not affiliated with or endorsed by Google or GitHub.
 
@@ -56,16 +56,39 @@ Then edit `policy.json`:
 
 ## Connect your client
 
-Edit `policy.json` first, because its values are copied into the output. Then run one of these from the repository folder:
+Edit `policy.json` first, because its values are copied into the output. Then, from the repository folder, run this with a name from the table:
 
-| Client | Run | Then |
-|---|---|---|
-| Claude Code | `$BIN mcp-config --client claude` | Run the command it prints |
-| Codex | `$BIN mcp-config --client codex` | Run the command it prints |
-| Hermes | `$BIN mcp-config --client hermes` | Merge the output into `~/.hermes/config.yaml`. If `mcp_servers:` is already there, add only the entry below it |
-| Antigravity, Claude Desktop and others | `$BIN mcp-config` | Merge the JSON into the client's MCP config |
+```bash
+./target/release/antigravity-gh-agent mcp-config --client claude
+```
 
-`$BIN` is `./target/release/antigravity-gh-agent`, or `.\target\release\antigravity-gh-agent.exe` on Windows, where the printed commands are for PowerShell. If you change `policy.json` later, remove the server from the client and add it again.
+On Windows use `.\target\release\antigravity-gh-agent.exe`; the printed commands are then for PowerShell. The program tells you what to do with the output: either run it as a command, or merge it into the client's config file.
+
+| Client | `--client` |
+|---|---|
+| Antigravity (default) | `antigravity` |
+| Claude Code | `claude` |
+| Claude Desktop | `claude-desktop` |
+| Cline | `cline` |
+| Codex | `codex` |
+| Crush | `crush` |
+| Cursor | `cursor` |
+| DeepSeek Harness (preview) | `deepseek` |
+| Gemini CLI | `gemini` |
+| GitHub Copilot CLI, and the Copilot harness in VS Code | `copilot` |
+| Hermes | `hermes` |
+| Kimi CLI | `kimi` |
+| MiniMax Code | `minimax` |
+| OpenCode | `opencode` |
+| Qwen Code | `qwen` |
+| ZCode | `zcode` |
+| Zed | `zed` |
+
+For any other client that starts local (stdio) MCP servers, try the default output. Most use the same `mcpServers` JSON.
+
+Microsoft Copilot and Copilot Studio are not supported. They connect only to servers hosted over HTTP, and this one runs on your own computer.
+
+If you change `policy.json` later, update the client's entry too.
 
 ## Use
 
