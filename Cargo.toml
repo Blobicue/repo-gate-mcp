@@ -1,0 +1,31 @@
+[package]
+name = "antigravity-gh-agent"
+version = "0.1.0"
+edition = "2021"
+authors = ["Blobicue"]
+license = "Apache-2.0"
+repository = "https://github.com/Blobicue/antigravity-local-github-agent"
+readme = "README.md"
+description = "Zero-dependency pure-Rust local Antigravity MCP server & agent CLI backed by Forgejo API v1 and gh CLI GitHub OAuth (zero Python)."
+exclude = ["setup-pc.*"]
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.hardened]
+inherits = "release"
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = false
+debug-assertions = false
+overflow-checks = false
+strip = "symbols"
+panic = "abort"
+incremental = false

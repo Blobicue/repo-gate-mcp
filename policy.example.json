@@ -1,0 +1,11 @@
+{
+  "allowed_repos": [
+    "your-github-username/*"
+  ],
+  "access_level": "write_branch",
+  "protected_branches": [
+    "main",
+    "master"
+  ],
+  "audit_log_path": "~/.antigravity-github-agent/audit.jsonl"
+}

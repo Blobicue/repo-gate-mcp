@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "github-oauth": {
+      "command": "C:\\path\\to\\antigravity-local-github-agent\\target\\release\\antigravity-gh-agent.exe",
+      "args": ["mcp"],
+      "env": {
+        "ALLOWED_REPOS": "your-github-username/*",
+        "ACCESS_LEVEL": "write_branch",
+        "PROTECTED_BRANCHES": "main,master"
+      }
+    }
+  }
+}
