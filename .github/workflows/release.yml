@@ -1,0 +1,76 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 builds a draft release. Publish it by hand after checking it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the tag matches Cargo.toml
+        run: grep -qx "version = \"${TAG#v}\"" Cargo.toml
+      - run: gh release create "$TAG" --draft --verify-tag --title "$TAG" --generate-notes
+
+  build:
+    needs: draft
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, name: linux-x64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, name: linux-arm64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: windows-x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      NAME: repo-gate-mcp-${{ matrix.name }}
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add "$TARGET"
+      - run: cargo test --locked --target "$TARGET"
+      - run: cargo build --release --locked --target "$TARGET"
+      - name: Package and upload
+        run: |
+          mkdir "$NAME"
+          cp README.md LICENSE SECURITY.md policy.example.json "$NAME/"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "target/$TARGET/release/repo-gate-mcp.exe" "$NAME/"
+            "./$NAME/repo-gate-mcp.exe" selftest
+            7z a "$NAME.zip" "$NAME"
+            gh release upload "$TAG" "$NAME.zip"
+          else
+            cp "target/$TARGET/release/repo-gate-mcp" "$NAME/"
+            "./$NAME/repo-gate-mcp" selftest
+            tar --owner=0 --group=0 -czf "$NAME.tar.gz" "$NAME"
+            gh release upload "$TAG" "$NAME.tar.gz"
+          fi
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          gh release download "$TAG" --pattern 'repo-gate-mcp-*'
+          sha256sum repo-gate-mcp-* > SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS

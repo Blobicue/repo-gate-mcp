@@ -70,6 +70,14 @@ Choose repo-gate-mcp if you want a small set of tools, limits set per repository
 
 ## Set up
 
+### Download
+
+Get the file for Linux or Windows from the [latest release](https://github.com/Blobicue/repo-gate-mcp/releases/latest) and unpack it. `SHA256SUMS` lists the checksums. Copy `policy.example.json` to `policy.json` in the same folder, edit it as shown below, and sign in with `gh auth login` if you use GitHub.
+
+The commands in this README use the path of a build from source, `./target/release/repo-gate-mcp`. With a download, use the path of the unpacked program instead. The Windows program is not code-signed, so Windows may show a warning.
+
+### Build from source
+
 You need [Rust](https://rustup.rs/) 1.79 or newer, and the [GitHub CLI](https://cli.github.com/) for GitHub. HTTPS Forgejo and Gemini also use the system `curl`.
 
 Linux (macOS should work too, but is not tested); add `--forgejo` to skip the GitHub sign-in:
@@ -88,7 +96,9 @@ cd repo-gate-mcp
 powershell -ExecutionPolicy Bypass -File .\setup-pc.ps1
 ```
 
-Then edit `policy.json`:
+### Set your limits
+
+Edit `policy.json`:
 
 ```json
 {
