@@ -90,6 +90,8 @@ Microsoft Copilot and Copilot Studio are not supported. They connect only to ser
 
 `~` means your home folder, which is `%USERPROFILE%` on Windows.
 
+Each of these was run with the real client on Linux, Windows or both, except Claude Desktop and VS Code, which have not been tested.
+
 If you change `policy.json` later, update the client's entry too.
 
 ## Use
@@ -124,6 +126,12 @@ MCP clients handle this for you. If you pipe JSON into `mcp` yourself from Windo
 ```powershell
 $OutputEncoding = New-Object Text.UTF8Encoding $false
 ```
+
+## What has been tested
+
+- **Linux and Windows:** the build, tests, setup scripts, and real reads and writes on GitHub.
+- **Linux only:** Forgejo 17 over HTTP and HTTPS, and `chat` with a local model through Ollama.
+- **Not tested:** `chat` with a working Gemini API key, and macOS.
 
 ## Test
 
